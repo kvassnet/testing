@@ -446,7 +446,7 @@ jobs:
           if (Test-Path build) { Remove-Item -Recurse -Force build -ErrorAction SilentlyContinue }
 
   android-arm64:
-    runs-on: macos-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
@@ -455,28 +455,45 @@ jobs:
           ref: ${{ inputs.ref }}
           ssh-key: ${{ secrets.KVASS_CORE_DEPLOY_KEY }}
           persist-credentials: false
-      - name: Verify arm64 host, Ninja & Android NDK
+      - name: Install Ninja, Android SDK tools & NDK r30 LTS
         run: |
-          test "$(uname -m)" = "arm64"
-          command -v ninja >/dev/null 2>&1 || brew install ninja
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ninja-build file unzip curl default-jdk-headless
           NDK_VERSION="30.0.16248370"
-          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$sdk" ]; then
+            sdk="$HOME/android-sdk"
+            mkdir -p "$sdk"
+          elif [ ! -w "$sdk" ]; then
+            sudo chown -R "$(id -u):$(id -g)" "$sdk"
+          fi
+          sdkmgr=""
+          for cand in "$sdk"/cmdline-tools/latest/bin/sdkmanager "$sdk"/cmdline-tools/*/bin/sdkmanager "$sdk"/tools/bin/sdkmanager "$(command -v sdkmanager || true)"; do
+            if [ -n "$cand" ] && [ -x "$cand" ]; then
+              sdkmgr="$cand"
+              break
+            fi
+          done
+          if [ -z "$sdkmgr" ]; then
+            tmp_zip="$(mktemp)"
+            curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o "$tmp_zip"
+            mkdir -p "$sdk/cmdline-tools"
+            unzip -q "$tmp_zip" -d "$sdk/cmdline-tools"
+            rm -f "$tmp_zip"
+            mv "$sdk/cmdline-tools/cmdline-tools" "$sdk/cmdline-tools/latest"
+            sdkmgr="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          test -x "$sdkmgr"
           ndk="$sdk/ndk/$NDK_VERSION"
           if [ ! -f "$ndk/build/cmake/android.toolchain.cmake" ]; then
-            sdkmgr="$(command -v sdkmanager || true)"
-            if [ -z "$sdkmgr" ]; then
-              for cand in "$sdk"/cmdline-tools/latest/bin/sdkmanager "$sdk"/cmdline-tools/*/bin/sdkmanager "$sdk"/tools/bin/sdkmanager; do
-                if [ -x "$cand" ]; then
-                  sdkmgr="$cand"
-                  break
-                fi
-              done
-            fi
-            test -n "$sdkmgr"
             yes | "$sdkmgr" --sdk_root="$sdk" --licenses >/dev/null 2>&1 || true
             "$sdkmgr" --sdk_root="$sdk" --install "ndk;$NDK_VERSION"
           fi
           test -f "$ndk/build/cmake/android.toolchain.cmake"
+          sdk_bin_dir="$(dirname "$sdkmgr")"
+          echo "$sdk_bin_dir" >> "$GITHUB_PATH"
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          echo "$sdk/emulator" >> "$GITHUB_PATH"
           echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
@@ -528,6 +545,18 @@ jobs:
           "$strings_bin" "$bin" | grep -Fx "android"
           "$strings_bin" "$bin" | grep -Fx "arm64"
           rm -rf "$smoke" dist build-release-android-arm64
+      - name: Enable KVM for Android Emulator
+        if: ${{ !inputs.build_only && inputs.android_e2e }}
+        run: |
+          test -e /dev/kvm
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo chmod 0666 /dev/kvm
+      # GitHub-hosted macOS M1 VMs do not expose nested Hypervisor.framework (`HV_UNSUPPORTED`)
+      # and ARM64 Linux VMs do not expose `/dev/kvm`. Android 14 `google_apis` on KVM includes
+      # Google's built-in `arm64-v8a` Native Bridge (`binfmt_misc`), executing the untouched
+      # `android/arm64` (`AArch64`) binaries against a real rooted Android 14 kernel + netd.
       - name: Privileged Android arm64 Emulator ctest & TUN E2E
         if: ${{ !inputs.build_only && inputs.android_e2e }}
         uses: reactivecircus/android-emulator-runner@v2
@@ -538,8 +567,8 @@ jobs:
         with:
           api-level: 34
           target: google_apis
-          arch: arm64-v8a
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-metrics -camera-back none -camera-front none
           disable-animations: true
           script: |
             bash tools/android_adb_ctest.sh build-android-arm64
