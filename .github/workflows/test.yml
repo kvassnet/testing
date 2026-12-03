@@ -20,6 +20,10 @@ on:
         description: 'run privileged macOS utun e2e'
         type: boolean
         default: false
+      android_e2e:
+        description: 'run privileged Android arm64 emulator ctest and TUN e2e'
+        type: boolean
+        default: false
       filter:
         description: 'ctest -R regex filter'
         type: string
@@ -440,3 +444,106 @@ jobs:
         shell: pwsh
         run: |
           if (Test-Path build) { Remove-Item -Recurse -Force build -ErrorAction SilentlyContinue }
+
+  android-arm64:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: kvassnet/kvass-core
+          ref: ${{ inputs.ref }}
+          ssh-key: ${{ secrets.KVASS_CORE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Verify arm64 host, Ninja & Android NDK
+        run: |
+          test "$(uname -m)" = "arm64"
+          command -v ninja >/dev/null 2>&1 || brew install ninja
+          NDK_VERSION="30.0.16248370"
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
+          ndk="$sdk/ndk/$NDK_VERSION"
+          if [ ! -f "$ndk/build/cmake/android.toolchain.cmake" ]; then
+            sdkmgr="$(command -v sdkmanager || true)"
+            if [ -z "$sdkmgr" ]; then
+              for cand in "$sdk"/cmdline-tools/latest/bin/sdkmanager "$sdk"/cmdline-tools/*/bin/sdkmanager "$sdk"/tools/bin/sdkmanager; do
+                if [ -x "$cand" ]; then
+                  sdkmgr="$cand"
+                  break
+                fi
+              done
+            fi
+            test -n "$sdkmgr"
+            yes | "$sdkmgr" --sdk_root="$sdk" --licenses >/dev/null 2>&1 || true
+            "$sdkmgr" --sdk_root="$sdk" --install "ndk;$NDK_VERSION"
+          fi
+          test -f "$ndk/build/cmake/android.toolchain.cmake"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_LATEST_HOME=$ndk" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ndk" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK=$ndk" >> "$GITHUB_ENV"
+          echo "Using Android NDK: $ndk"
+      - name: Configure & cross-compile (Android arm64-v8a, RelWithDebInfo)
+        run: |
+          cmake --preset android-arm64 -DKVASS_BUILD_TESTS=ON
+          cmake --build build-android-arm64 -j -- -k 0
+      - name: Verify release packaging & ELF invariants (no upload)
+        if: ${{ !inputs.build_only }}
+        run: |
+          KVASS_TARGETS="android/arm64" sh tools/build.sh ci-verify
+          smoke="$(mktemp -d)"
+          tar -xzf dist/kvass-core-ci-verify-android-arm64.tar.gz -C "$smoke"
+          bin="$smoke/kvass-core/kvass-core"
+          test -f "$smoke/kvass-core/resources/config/default.yaml"
+          test -x "$bin"
+          set -- "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/*/bin/llvm-readelf
+          readelf_bin="$1"
+          test -x "$readelf_bin"
+          set -- "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/*/bin/llvm-strings
+          strings_bin="$1"
+          test -x "$strings_bin"
+          hdr="$("$readelf_bin" -h "$bin")"
+          echo "$hdr" | grep -E 'Type:[[:space:]]+DYN \('
+          echo "$hdr" | grep -E 'Machine:[[:space:]]+AArch64$'
+          phdr="$("$readelf_bin" -W -l "$bin")"
+          echo "$phdr" | grep -F "[Requesting program interpreter: /system/bin/linker64]"
+          load_count=0
+          for align in $(echo "$phdr" | awk '$1 == "LOAD" { print $NF }'); do
+            load_count=$((load_count + 1))
+            if [ $((align)) -lt $((0x4000)) ]; then
+              echo "LOAD segment alignment $align < 0x4000 (16 KiB)" >&2
+              exit 1
+            fi
+          done
+          test "$load_count" -ge 2
+          needed="$("$readelf_bin" -W -d "$bin" | sed -n 's/.*(NEEDED).*Shared library: \[\(.*\)\]/\1/p')"
+          echo "$needed" | grep -Fx "libc.so"
+          if bad="$(echo "$needed" | grep -v -E '^(libc|libm|libdl|liblog)\.so$')"; then
+            echo "Unexpected Android dynamic library dependencies:" >&2
+            echo "$bad" >&2
+            exit 1
+          fi
+          "$strings_bin" "$bin" | grep -Fx "ci-verify"
+          "$strings_bin" "$bin" | grep -Fx "android"
+          "$strings_bin" "$bin" | grep -Fx "arm64"
+          rm -rf "$smoke" dist build-release-android-arm64
+      - name: Privileged Android arm64 Emulator ctest & TUN E2E
+        if: ${{ !inputs.build_only && inputs.android_e2e }}
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          CTEST_FILTER: ${{ inputs.filter }}
+          CTEST_REPEAT: ${{ inputs.repeat }}
+          CTEST_LABELS: ${{ inputs.labels }}
+        with:
+          api-level: 34
+          target: google_apis
+          arch: arm64-v8a
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          script: |
+            bash tools/android_adb_ctest.sh build-android-arm64
+            bash tests/e2e/android.sh build-android-arm64
+      - name: Clean temporary binaries
+        if: always()
+        run: rm -rf build-android-arm64 dist build-release-* /tmp/kvass-android-diag
