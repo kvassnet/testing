@@ -24,11 +24,6 @@ on:
         description: 'run privileged Android arm64 emulator ctest and TUN e2e'
         type: boolean
         default: false
-      android_only:
-        description: 'only run android-arm64 job'
-        type: boolean
-        required: false
-        default: false
       filter:
         description: 'ctest -R regex filter'
         type: string
@@ -55,7 +50,6 @@ permissions:
 
 jobs:
   lint:
-    if: ${{ !inputs.android_only }}
     runs-on: ubuntu-26.04
     timeout-minutes: 90
     steps:
@@ -86,7 +80,6 @@ jobs:
         run: rm -rf build-lint
 
   darwin-arm64:
-    if: ${{ !inputs.android_only }}
     runs-on: macos-latest
     timeout-minutes: 90
     steps:
@@ -140,7 +133,6 @@ jobs:
         run: rm -rf build dist build-release-* /tmp/kvass-core /tmp/gen-mmdb /tmp/wsdump /tmp/kvass-diag
 
   linux-amd64:
-    if: ${{ !inputs.android_only }}
     runs-on: ubuntu-26.04
     timeout-minutes: 90
     steps:
@@ -243,7 +235,6 @@ jobs:
           sudo rm -rf /tmp/kvass-diag
 
   linux-amd64-asan:
-    if: ${{ !inputs.android_only }}
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
@@ -293,7 +284,6 @@ jobs:
         run: rm -rf build-asan
 
   linux-amd64-tsan:
-    if: ${{ !inputs.android_only }}
     runs-on: ubuntu-26.04
     timeout-minutes: 90
     steps:
@@ -357,7 +347,6 @@ jobs:
           sudo rm -rf /tmp/kvass-diag
 
   linux-arm64:
-    if: ${{ !inputs.android_only }}
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 90
     steps:
@@ -406,7 +395,6 @@ jobs:
         run: sudo rm -rf build dist build-release-*
 
   windows-amd64:
-    if: ${{ !inputs.android_only }}
     runs-on: windows-2025
     timeout-minutes: 90
     steps:
@@ -518,7 +506,7 @@ jobs:
           cmake --preset android-arm64 -DKVASS_BUILD_TESTS=ON
           cmake --build build-android-arm64 -j -- -k 0
       - name: Verify release packaging & ELF invariants (no upload)
-        if: ${{ !inputs.build_only && !inputs.android_only }}
+        if: ${{ !inputs.build_only }}
         run: |
           KVASS_TARGETS="android/arm64" sh tools/build.sh ci-verify
           smoke="$(mktemp -d)"
