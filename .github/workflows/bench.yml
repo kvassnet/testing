@@ -33,6 +33,11 @@ on:
         required: false
         type: boolean
         default: false
+      connhold_diag:
+        description: 'run G-conn-hold 1s tail diagnosis'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -82,6 +87,7 @@ jobs:
           sudo env "PATH=$PATH" ROUNDS=${{ inputs.rounds }} DURATION=${{ inputs.duration }} \
             BENCH_IMPLS="${{ inputs.impls }}" \
             BENCH_SKIP_DIAG=$([ "${{ inputs.skip_diag }}" = true ] && echo 1 || echo 0) \
+            BENCH_CONNHOLD_DIAG=$([ "${{ inputs.connhold_diag }}" = true ] && echo 1 || echo 0) \
             bash tests/bench/linux.sh
           if [ -f /tmp/kvass-bench/results.jsonl ]; then
             echo "=== Benchmark Results (results.jsonl) ==="
