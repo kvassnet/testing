@@ -1,5 +1,5 @@
 name: bench
-run-name: bench ${{ inputs.ref }} sing-box@${{ inputs.singbox }} [${{ inputs.arch }}]
+run-name: bench ${{ inputs.ref }} sing-box@${{ inputs.singbox }} [${{ inputs.arch }}] (${{ inputs.impls }})
 
 on:
   workflow_dispatch:
@@ -24,6 +24,15 @@ on:
         description: 'architecture (amd64 or arm64)'
         required: false
         default: 'amd64'
+      impls:
+        description: 'space-separated impls to run'
+        required: false
+        default: 'kernel kvass singbox singbox9000'
+      skip_diag:
+        description: 'skip profiling and B3 diagnosis'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -71,6 +80,8 @@ jobs:
       - name: Run benchmark & print results (zero artifact uploads)
         run: |
           sudo env "PATH=$PATH" ROUNDS=${{ inputs.rounds }} DURATION=${{ inputs.duration }} \
+            BENCH_IMPLS="${{ inputs.impls }}" \
+            BENCH_SKIP_DIAG=$([ "${{ inputs.skip_diag }}" = true ] && echo 1 || echo 0) \
             bash tests/bench/linux.sh
           if [ -f /tmp/kvass-bench/results.jsonl ]; then
             echo "=== Benchmark Results (results.jsonl) ==="
