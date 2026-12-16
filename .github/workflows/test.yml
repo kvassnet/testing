@@ -369,7 +369,7 @@ jobs:
             -e KVASS_TEST_ICMP_TARGET="127.0.0.1" \
             -e KVASS_TEST_ICMP6_TARGET="skip" \
             -v "$PWD:/work" -w /work \
-            alpine:3.24 sh -euxc '
+            alpine:3.25 sh -euxc '
               apk add --no-cache build-base cmake ninja git perl linux-headers bash iproute2 nftables curl tar gzip python3
               cmake --preset ci-release
               cmake --build build -j -- -k 0
@@ -393,6 +393,134 @@ jobs:
       - name: Clean temporary binaries
         if: always()
         run: sudo rm -rf build dist build-release-*
+
+  linux-aarch64-cortex-a53:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: kvassnet/kvass-core
+          ref: ${{ inputs.ref }}
+          ssh-key: ${{ secrets.KVASS_CORE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Install build tools
+        run: |
+          test "$(uname -m)" = "aarch64"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ninja-build file binutils
+      - name: Configure & build (RelWithDebInfo, GCC, Cortex-A53)
+        run: |
+          cmake --preset linux-aarch64-cortex-a53
+          cmake --build build-linux-aarch64-cortex-a53 -j -- -k 0
+      - name: Unit & architecture tests (non-root)
+        if: ${{ !inputs.build_only }}
+        env:
+          CTEST_FILTER: ${{ inputs.filter }}
+          CTEST_REPEAT: ${{ inputs.repeat }}
+          CTEST_LABELS: ${{ inputs.labels }}
+        run: |
+          args=(--test-dir build-linux-aarch64-cortex-a53 --output-on-failure -j4)
+          if [ -n "$CTEST_LABELS" ]; then
+            args+=(-L "$CTEST_LABELS")
+          fi
+          if [ -n "$CTEST_FILTER" ]; then
+            args+=(-R "$CTEST_FILTER")
+          fi
+          if [ -n "$CTEST_REPEAT" ] && [ "$CTEST_REPEAT" != "1" ]; then
+            args+=(--repeat "until-fail:$CTEST_REPEAT")
+          fi
+          ctest "${args[@]}"
+      - name: Root socket/TUN unit subset
+        if: ${{ !inputs.build_only }}
+        env:
+          KVASS_TEST_ICMP_TARGET: "127.0.0.1"
+          KVASS_TEST_ICMP6_TARGET: skip
+          CTEST_FILTER: ${{ inputs.filter }}
+          CTEST_REPEAT: ${{ inputs.repeat }}
+        run: |
+          repeat_args=()
+          if [ -n "$CTEST_REPEAT" ] && [ "$CTEST_REPEAT" != "1" ]; then
+            repeat_args+=(--repeat "until-fail:$CTEST_REPEAT")
+          fi
+          if [ -z "$CTEST_FILTER" ]; then
+            sudo env "PATH=$PATH" \
+              KVASS_TEST_ICMP_TARGET="$KVASS_TEST_ICMP_TARGET" \
+              KVASS_TEST_ICMP6_TARGET="$KVASS_TEST_ICMP6_TARGET" \
+              ctest --test-dir build-linux-aarch64-cortex-a53 --output-on-failure \
+                -R "kvass_milestone1_test|kvass_stack_tun_test|kvass_outbound_test" \
+                "${repeat_args[@]}"
+            sudo env "PATH=$PATH" \
+              KVASS_TEST_ICMP_TARGET="$KVASS_TEST_ICMP_TARGET" \
+              KVASS_TEST_ICMP6_TARGET="$KVASS_TEST_ICMP6_TARGET" \
+              ctest --test-dir build-linux-aarch64-cortex-a53 --output-on-failure \
+                -L root --no-tests=ignore \
+                "${repeat_args[@]}"
+          else
+            for t in kvass_milestone1_test kvass_stack_tun_test kvass_outbound_test; do
+              if [[ "$t" =~ $CTEST_FILTER ]]; then
+                sudo env "PATH=$PATH" \
+                  KVASS_TEST_ICMP_TARGET="$KVASS_TEST_ICMP_TARGET" \
+                  KVASS_TEST_ICMP6_TARGET="$KVASS_TEST_ICMP6_TARGET" \
+                  ctest --test-dir build-linux-aarch64-cortex-a53 --output-on-failure -R "^${t}$" "${repeat_args[@]}"
+              fi
+            done
+            sudo env "PATH=$PATH" \
+              KVASS_TEST_ICMP_TARGET="$KVASS_TEST_ICMP_TARGET" \
+              KVASS_TEST_ICMP6_TARGET="$KVASS_TEST_ICMP6_TARGET" \
+              ctest --test-dir build-linux-aarch64-cortex-a53 --output-on-failure \
+                -L root -R "$CTEST_FILTER" --no-tests=ignore \
+                "${repeat_args[@]}"
+          fi
+      - name: Loopback E2E smoke test
+        if: ${{ !inputs.build_only }}
+        run: bash tests/e2e/smoke_posix.sh build-linux-aarch64-cortex-a53
+      - name: Verify release packaging & ELF invariants (no upload)
+        if: ${{ !inputs.build_only }}
+        run: |
+          KVASS_TARGETS="linux/aarch64-cortex-a53" sh tools/build.sh ci-verify
+          smoke="$(mktemp -d)"
+          tar -xzf dist/kvass-core-ci-verify-linux-aarch64-cortex-a53.tar.gz -C "$smoke"
+          bin="$smoke/kvass-core/kvass-core"
+          test -f "$smoke/kvass-core/resources/config/default.yaml"
+          test -x "$bin"
+          file "$bin"
+          file "$bin" | grep -F "ARM aarch64"
+          file "$bin" | grep -F ", stripped"
+          if ! (objdump -d "$bin" || true) | grep -q -E '\bcrc32c?[bhwx]\b'; then
+            echo "Expected ARMv8-A CRC32 instructions in linux-aarch64-cortex-a53 release binary" >&2
+            exit 1
+          fi
+          ldd "$bin"
+          if readelf -d "$bin" 2>/dev/null | grep "(NEEDED)" | grep -E "libstdc\+\+|libgcc_s"; then
+            echo "Unexpected dynamic C++ runtime dependency" >&2
+            exit 1
+          fi
+          if bad_glibc="$(readelf --version-info "$bin" 2>/dev/null | sed -n 's/.*Name: \(GLIBC_[0-9.]*\).*/\1/p' | sort -u | awk -F'[_.]+' '$2 + 0 > 2 || ($2 + 0 == 2 && $3 + 0 > 39)')" && [ -n "$bad_glibc" ]; then
+            echo "Unexpected GLIBC > 2.39 symbol requirement:" >&2
+            echo "$bad_glibc" >&2
+            exit 1
+          fi
+          ver="$("$bin" version)"
+          echo "version output: $ver"
+          echo "$ver" | grep -F "ci-verify"
+          echo "$ver" | grep -F "linux/arm64"
+          rm -rf "$smoke" dist build-release-linux-aarch64-cortex-a53
+      - name: Privileged Linux netns E2E
+        if: ${{ !inputs.build_only && inputs.linux_e2e }}
+        run: |
+          cp build-linux-aarch64-cortex-a53/kvass-core build-linux-aarch64-cortex-a53/gen-mmdb build-linux-aarch64-cortex-a53/wsdump /tmp/
+          KVASS_E2E_SKIP=""
+          if [ -f tests/e2e/linux_skip.txt ]; then
+            KVASS_E2E_SKIP="$({ grep -Ev '^\s*(#|$)' tests/e2e/linux_skip.txt || true; } | tr '\n' ' ')"
+          fi
+          echo "KVASS_E2E_SKIP=${KVASS_E2E_SKIP}"
+          sudo env "PATH=$PATH" KVASS_E2E_SKIP="$KVASS_E2E_SKIP" bash tests/e2e/linux.sh
+      - name: Clean temporary binaries
+        if: always()
+        run: |
+          rm -rf build-linux-aarch64-cortex-a53 dist build-release-* /tmp/kvass-core /tmp/gen-mmdb /tmp/wsdump
+          sudo rm -rf /tmp/kvass-diag
 
   windows-amd64:
     runs-on: windows-2025
