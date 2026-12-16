@@ -567,11 +567,45 @@ jobs:
         if: ${{ !inputs.build_only }}
         shell: pwsh
         run: pwsh -NoProfile -ExecutionPolicy Bypass -File tests/e2e/windows.ps1 -BuildDir build
+      - name: Verify release LTO build (no upload)
+        if: ${{ !inputs.build_only }}
+        shell: pwsh
+        run: |
+          $vsPath = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          Import-Module "$vsPath\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $vsPath -SkipAutomaticLocation -DevCmdArguments "-arch=x64 -host_arch=x64"
+          if (Test-Path "C:\Program Files\NASM") { $env:PATH = "C:\Program Files\NASM;$env:PATH" }
+          $buildDir = "build-release-windows-amd64"
+          & cmake -S . -B $buildDir -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DKVASS_AMD64_V3=ON `
+            -DKVASS_STATIC_WINDOWS=ON `
+            -DKVASS_REQUIRE_ASM=ON `
+            -DKVASS_ENABLE_LTO=ON `
+            -DKVASS_BUILD_TESTS=OFF `
+            -DKVASS_BUILD_TOOLS=OFF `
+            -DKVASS_VERSION_OVERRIDE="ci-verify"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & cmake --build $buildDir --target kvass-core -j -- -k 0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $deps = (& dumpbin /dependents "$buildDir\kvass-core.exe" | Out-String)
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Write-Host $deps
+          if ($deps -match "(?i)(VCRUNTIME140|MSVCP140|ucrtbased)") {
+            throw "Unexpected dynamic MSVC runtime dependency in kvass-core.exe:`n$deps"
+          }
+          $ver = (& "$buildDir\kvass-core.exe" version | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Write-Host "version output: $ver"
+          if (-not $ver.Contains("ci-verify")) { throw "version output missing ci-verify" }
+          if (-not $ver.Contains("windows/amd64")) { throw "version output missing windows/amd64" }
+          Remove-Item -Recurse -Force $buildDir -ErrorAction SilentlyContinue
       - name: Clean temporary binaries
         if: always()
         shell: pwsh
         run: |
           if (Test-Path build) { Remove-Item -Recurse -Force build -ErrorAction SilentlyContinue }
+          if (Test-Path build-release-windows-amd64) { Remove-Item -Recurse -Force build-release-windows-amd64 -ErrorAction SilentlyContinue }
 
   android-arm64:
     runs-on: ubuntu-26.04

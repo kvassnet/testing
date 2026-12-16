@@ -57,7 +57,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ninja-build
-          cmake -S . -B build-bench -G Ninja -DCMAKE_BUILD_TYPE=Release -DKVASS_BUILD_TESTS=OFF
+          cmake -S . -B build-bench -G Ninja -DCMAKE_BUILD_TYPE=Release -DKVASS_ENABLE_LTO=ON -DKVASS_BUILD_TESTS=OFF
           cmake --build build-bench --target kvass-core connload -j
           cp build-bench/kvass-core /tmp/kvass-core
           cp build-bench/connload /tmp/connload
