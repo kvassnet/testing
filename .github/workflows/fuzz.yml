@@ -7,7 +7,7 @@ on:
       ref:
         description: 'branch or full commit SHA'
         required: true
-        default: cpp
+        default: main
       fuzztime:
         description: 'seconds per libFuzzer target (e.g. 30, 60s, 2m)'
         required: true

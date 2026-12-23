@@ -7,7 +7,7 @@ on:
       ref:
         description: 'branch or commit'
         required: true
-        default: cpp
+        default: main
       asan:
         description: 'run Linux ASan + UBSan suite'
         type: boolean
@@ -260,6 +260,7 @@ jobs:
           sudo rm -rf /tmp/kvass-diag
 
   linux-amd64-asan:
+    if: ${{ inputs.asan }}
     runs-on: ubuntu-26.04
     timeout-minutes: 90
     steps:
