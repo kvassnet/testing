@@ -59,6 +59,13 @@ jobs:
           ref: ${{ inputs.ref }}
           ssh-key: ${{ secrets.KVASS_CORE_DEPLOY_KEY }}
           persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: kvassnet/kvass-ui
+          ref: main
+          path: kvass-ui
+          ssh-key: ${{ secrets.KVASS_UI_DEPLOY_KEY }}
+          persist-credentials: false
       - name: Install clang-format & clang-tidy
         run: |
           sudo apt-get update -qq
@@ -89,6 +96,13 @@ jobs:
           ref: ${{ inputs.ref }}
           ssh-key: ${{ secrets.KVASS_CORE_DEPLOY_KEY }}
           persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: kvassnet/kvass-ui
+          ref: main
+          path: kvass-ui
+          ssh-key: ${{ secrets.KVASS_UI_DEPLOY_KEY }}
+          persist-credentials: false
       - name: Verify arm64 host & Ninja
         run: |
           test "$(uname -m)" = "arm64"
@@ -103,6 +117,8 @@ jobs:
           CTEST_FILTER: ${{ inputs.filter }}
           CTEST_REPEAT: ${{ inputs.repeat }}
           CTEST_LABELS: ${{ inputs.labels }}
+          KVASS_UI_DIR: ${{ github.workspace }}/kvass-ui
+          KVASS_REQUIRE_UI_CONTRACT: '1'
         run: |
           args=(--test-dir build --output-on-failure -j4)
           if [ -n "$CTEST_LABELS" ]; then
@@ -142,6 +158,13 @@ jobs:
           ref: ${{ inputs.ref }}
           ssh-key: ${{ secrets.KVASS_CORE_DEPLOY_KEY }}
           persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: kvassnet/kvass-ui
+          ref: main
+          path: kvass-ui
+          ssh-key: ${{ secrets.KVASS_UI_DEPLOY_KEY }}
+          persist-credentials: false
       - name: Install build tools
         run: |
           test "$(uname -m)" = "x86_64"
@@ -157,6 +180,8 @@ jobs:
           CTEST_FILTER: ${{ inputs.filter }}
           CTEST_REPEAT: ${{ inputs.repeat }}
           CTEST_LABELS: ${{ inputs.labels }}
+          KVASS_UI_DIR: ${{ github.workspace }}/kvass-ui
+          KVASS_REQUIRE_UI_CONTRACT: '1'
         run: |
           args=(--test-dir build --output-on-failure -j4)
           if [ -n "$CTEST_LABELS" ]; then
@@ -244,6 +269,13 @@ jobs:
           ref: ${{ inputs.ref }}
           ssh-key: ${{ secrets.KVASS_CORE_DEPLOY_KEY }}
           persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: kvassnet/kvass-ui
+          ref: main
+          path: kvass-ui
+          ssh-key: ${{ secrets.KVASS_UI_DEPLOY_KEY }}
+          persist-credentials: false
       - name: Install build tools
         run: |
           test "$(uname -m)" = "x86_64"
@@ -261,6 +293,8 @@ jobs:
           CTEST_FILTER: ${{ inputs.filter }}
           CTEST_REPEAT: ${{ inputs.repeat }}
           CTEST_LABELS: ${{ inputs.labels }}
+          KVASS_UI_DIR: ${{ github.workspace }}/kvass-ui
+          KVASS_REQUIRE_UI_CONTRACT: '1'
         run: |
           args=(--test-dir build-asan --output-on-failure -j4)
           if [ -n "$CTEST_LABELS" ]; then
@@ -293,6 +327,13 @@ jobs:
           ref: ${{ inputs.ref }}
           ssh-key: ${{ secrets.KVASS_CORE_DEPLOY_KEY }}
           persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: kvassnet/kvass-ui
+          ref: main
+          path: kvass-ui
+          ssh-key: ${{ secrets.KVASS_UI_DEPLOY_KEY }}
+          persist-credentials: false
       - name: Install build tools & configure ASLR for TSan
         run: |
           test "$(uname -m)" = "x86_64"
@@ -311,6 +352,8 @@ jobs:
           CTEST_FILTER: ${{ inputs.filter }}
           CTEST_REPEAT: ${{ inputs.repeat }}
           CTEST_LABELS: ${{ inputs.labels }}
+          KVASS_UI_DIR: ${{ github.workspace }}/kvass-ui
+          KVASS_REQUIRE_UI_CONTRACT: '1'
         run: |
           args=(--test-dir build-tsan --output-on-failure -j4)
           if [ -n "$CTEST_LABELS" ]; then
@@ -356,6 +399,13 @@ jobs:
           ref: ${{ inputs.ref }}
           ssh-key: ${{ secrets.KVASS_CORE_DEPLOY_KEY }}
           persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: kvassnet/kvass-ui
+          ref: main
+          path: kvass-ui
+          ssh-key: ${{ secrets.KVASS_UI_DEPLOY_KEY }}
+          persist-credentials: false
       - name: Build and test on Alpine Linux (aarch64, GCC + musl)
         env:
           BUILD_ONLY: ${{ inputs.build_only }}
@@ -368,6 +418,9 @@ jobs:
             -e BUILD_ONLY -e CTEST_FILTER -e CTEST_REPEAT -e CTEST_LABELS \
             -e KVASS_TEST_ICMP_TARGET="127.0.0.1" \
             -e KVASS_TEST_ICMP6_TARGET="skip" \
+            -e KVASS_UI_DIR="/work/kvass-ui" \
+            -e KVASS_REQUIRE_UI_CONTRACT="1" \
+            -e GITHUB_ACTIONS="true" \
             -v "$PWD:/work" -w /work \
             alpine:3.25 sh -euxc '
               apk add --no-cache build-base cmake ninja git perl linux-headers bash iproute2 nftables curl tar gzip python3
@@ -404,6 +457,13 @@ jobs:
           ref: ${{ inputs.ref }}
           ssh-key: ${{ secrets.KVASS_CORE_DEPLOY_KEY }}
           persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: kvassnet/kvass-ui
+          ref: main
+          path: kvass-ui
+          ssh-key: ${{ secrets.KVASS_UI_DEPLOY_KEY }}
+          persist-credentials: false
       - name: Install build tools
         run: |
           test "$(uname -m)" = "aarch64"
@@ -419,6 +479,8 @@ jobs:
           CTEST_FILTER: ${{ inputs.filter }}
           CTEST_REPEAT: ${{ inputs.repeat }}
           CTEST_LABELS: ${{ inputs.labels }}
+          KVASS_UI_DIR: ${{ github.workspace }}/kvass-ui
+          KVASS_REQUIRE_UI_CONTRACT: '1'
         run: |
           args=(--test-dir build-linux-aarch64-cortex-a53 --output-on-failure -j4)
           if [ -n "$CTEST_LABELS" ]; then
@@ -532,6 +594,13 @@ jobs:
           ref: ${{ inputs.ref }}
           ssh-key: ${{ secrets.KVASS_CORE_DEPLOY_KEY }}
           persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: kvassnet/kvass-ui
+          ref: main
+          path: kvass-ui
+          ssh-key: ${{ secrets.KVASS_UI_DEPLOY_KEY }}
+          persist-credentials: false
       - name: Configure & build (MSVC x64 RelWithDebInfo, Ninja)
         shell: pwsh
         run: |
@@ -550,6 +619,8 @@ jobs:
           CTEST_FILTER: ${{ inputs.filter }}
           CTEST_REPEAT: ${{ inputs.repeat }}
           CTEST_LABELS: ${{ inputs.labels }}
+          KVASS_UI_DIR: ${{ github.workspace }}/kvass-ui
+          KVASS_REQUIRE_UI_CONTRACT: '1'
         run: |
           $ctestArgs = @("--test-dir", "build", "--output-on-failure", "-j4")
           if (-not [string]::IsNullOrEmpty($env:CTEST_LABELS)) {
@@ -617,6 +688,13 @@ jobs:
           repository: kvassnet/kvass-core
           ref: ${{ inputs.ref }}
           ssh-key: ${{ secrets.KVASS_CORE_DEPLOY_KEY }}
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: kvassnet/kvass-ui
+          ref: main
+          path: kvass-ui
+          ssh-key: ${{ secrets.KVASS_UI_DEPLOY_KEY }}
           persist-credentials: false
       - name: Install Ninja, Android SDK tools & NDK r30 LTS
         run: |
@@ -727,6 +805,8 @@ jobs:
           CTEST_FILTER: ${{ inputs.filter }}
           CTEST_REPEAT: ${{ inputs.repeat }}
           CTEST_LABELS: ${{ inputs.labels }}
+          KVASS_UI_DIR: ${{ github.workspace }}/kvass-ui
+          KVASS_REQUIRE_UI_CONTRACT: '1'
         with:
           api-level: 34
           target: google_apis
