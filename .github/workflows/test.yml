@@ -70,7 +70,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ninja-build clang clang-tidy python3-pip
-          python3 -m pip install --break-system-packages --quiet clang-format==21.1.7
+          python3 -m pip install --break-system-packages --quiet clang-format==23.1.8
           clang-format --version
           clang-tidy --version
       - name: Verify clang-format (Google style, 100 columns)
@@ -143,7 +143,7 @@ jobs:
         if: ${{ !inputs.build_only }}
         uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
           cache: pnpm
           cache-dependency-path: kvass-ui/pnpm-lock.yaml
       - name: Verify release packaging script (no upload)
@@ -259,7 +259,7 @@ jobs:
         if: ${{ !inputs.build_only }}
         uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
           cache: pnpm
           cache-dependency-path: kvass-ui/pnpm-lock.yaml
       - name: Verify release packaging script (no upload)
@@ -575,7 +575,7 @@ jobs:
         if: ${{ !inputs.build_only }}
         uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
           cache: pnpm
           cache-dependency-path: kvass-ui/pnpm-lock.yaml
       - name: Verify release packaging & ELF invariants (no upload)
@@ -758,7 +758,7 @@ jobs:
           done
           if [ -z "$sdkmgr" ]; then
             tmp_zip="$(mktemp)"
-            curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o "$tmp_zip"
+            curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-17093898_latest.zip" -o "$tmp_zip"
             mkdir -p "$sdk/cmdline-tools"
             unzip -q "$tmp_zip" -d "$sdk/cmdline-tools"
             rm -f "$tmp_zip"
@@ -796,7 +796,7 @@ jobs:
         if: ${{ !inputs.build_only }}
         uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
           cache: pnpm
           cache-dependency-path: kvass-ui/pnpm-lock.yaml
       - name: Verify release packaging & ELF invariants (no upload)
