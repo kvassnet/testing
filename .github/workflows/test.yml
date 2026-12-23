@@ -134,6 +134,18 @@ jobs:
       - name: Loopback E2E smoke test
         if: ${{ !inputs.build_only }}
         run: bash tests/e2e/smoke_posix.sh build
+      - name: Install pnpm
+        if: ${{ !inputs.build_only }}
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: kvass-ui/package.json
+      - name: Install Node.js
+        if: ${{ !inputs.build_only }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: kvass-ui/pnpm-lock.yaml
       - name: Verify release packaging script (no upload)
         if: ${{ !inputs.build_only }}
         run: |
@@ -238,6 +250,18 @@ jobs:
       - name: Loopback E2E smoke test
         if: ${{ !inputs.build_only }}
         run: bash tests/e2e/smoke_posix.sh build
+      - name: Install pnpm
+        if: ${{ !inputs.build_only }}
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: kvass-ui/package.json
+      - name: Install Node.js
+        if: ${{ !inputs.build_only }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: kvass-ui/pnpm-lock.yaml
       - name: Verify release packaging script (no upload)
         if: ${{ !inputs.build_only }}
         run: |
@@ -439,6 +463,10 @@ jobs:
                     ctest --test-dir build --output-on-failure -L root --no-tests=ignore
                   fi
                   bash tests/e2e/smoke_posix.sh build
+                  apk add --no-cache nodejs npm
+                  npm install -g pnpm@10.31.0
+                  node --version
+                  pnpm --version
                   KVASS_TARGETS="linux/arm64" sh tools/build.sh ci-verify
                   rm -rf dist build-release-linux-arm64
                 '\''
@@ -538,6 +566,18 @@ jobs:
       - name: Loopback E2E smoke test
         if: ${{ !inputs.build_only }}
         run: bash tests/e2e/smoke_posix.sh build-linux-aarch64-cortex-a53
+      - name: Install pnpm
+        if: ${{ !inputs.build_only }}
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: kvass-ui/package.json
+      - name: Install Node.js
+        if: ${{ !inputs.build_only }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: kvass-ui/pnpm-lock.yaml
       - name: Verify release packaging & ELF invariants (no upload)
         if: ${{ !inputs.build_only }}
         run: |
@@ -747,6 +787,18 @@ jobs:
         run: |
           cmake --preset android-arm64 -DKVASS_BUILD_TESTS=ON
           cmake --build build-android-arm64 -j -- -k 0
+      - name: Install pnpm
+        if: ${{ !inputs.build_only }}
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: kvass-ui/package.json
+      - name: Install Node.js
+        if: ${{ !inputs.build_only }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: kvass-ui/pnpm-lock.yaml
       - name: Verify release packaging & ELF invariants (no upload)
         if: ${{ !inputs.build_only }}
         run: |
