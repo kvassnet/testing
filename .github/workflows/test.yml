@@ -653,6 +653,28 @@ jobs:
           if (Test-Path "C:\Program Files\NASM") { $env:PATH = "C:\Program Files\NASM;$env:PATH" }
           cmake --preset ci-release
           cmake --build build -j -- -k 0
+      - name: Place signed wintun.dll next to Windows test binaries
+        if: ${{ !inputs.build_only }}
+        shell: pwsh
+        run: |
+          $dest = Join-Path (Get-Location) "build\wintun.dll"
+          $vendored = "third_party\wintun\bin\amd64\wintun.dll"
+          if (Test-Path $vendored) {
+            Copy-Item $vendored $dest -Force
+          } elseif (-not (Test-Path $dest)) {
+            $zip = Join-Path $env:RUNNER_TEMP "wintun-0.14.1.zip"
+            $extract = Join-Path $env:RUNNER_TEMP "wintun-0.14.1"
+            Invoke-WebRequest -Uri "https://www.wintun.net/builds/wintun-0.14.1.zip" -OutFile $zip
+            $hash = (Get-FileHash -Algorithm SHA256 -Path $zip).Hash.ToLowerInvariant()
+            if ($hash -ne "07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51") {
+              throw "wintun-0.14.1.zip SHA-256 mismatch: $hash"
+            }
+            if (Test-Path $extract) { Remove-Item -Recurse -Force $extract }
+            Expand-Archive -Path $zip -DestinationPath $extract -Force
+            Copy-Item (Join-Path $extract "wintun\bin\amd64\wintun.dll") $dest -Force
+          }
+          if (-not (Test-Path $dest)) { throw "wintun.dll was not placed next to Windows test binaries" }
+          Write-Host "wintun.dll ready at $dest"
       - name: Unit & architecture tests (ctest)
         if: ${{ !inputs.build_only }}
         shell: pwsh
