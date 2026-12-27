@@ -1,0 +1,32 @@
+name: android-app
+run-name: android-app ${{ inputs.ref }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'kvass-for-android branch or commit'
+        required: true
+        default: main
+
+permissions:
+  contents: read
+
+jobs:
+  android-app:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: kvassnet/kvass-for-android
+          ref: ${{ inputs.ref }}
+          ssh-key: ${{ secrets.KVASS_ANDROID_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Confirm kvass-for-android checkout
+        run: |
+          test -f settings.gradle.kts
+          test -f app/build.gradle.kts
+          test -x ./gradlew
+          git rev-parse --verify HEAD
+          git log -1 --oneline
