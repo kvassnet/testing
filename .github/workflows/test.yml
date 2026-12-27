@@ -1027,20 +1027,21 @@ jobs:
         run: |
           # KVASS_ANDROID_APP_LIB forces KVASS_BUILD_TESTS off, so these
           # executables are not CTest entries. Build and run the binaries that
-          # already exist on kvass-core main. Do not add kvass_android_control_test;
-          # that target is still only on an open PR.
+          # already exist on kvass-core main.
           cmake -S . -B build-android-app-lib-host -G Ninja \
             -DCMAKE_BUILD_TYPE=RelWithDebInfo \
             -DKVASS_ANDROID_APP_LIB=ON
           cmake --build build-android-app-lib-host -j -- -k 0 \
-            --target kvass_android_tun_status_test kvass_android_subnet_graph_test
+            --target kvass_android_tun_status_test kvass_android_subnet_graph_test kvass_android_control_test
           test -x build-android-app-lib-host/kvass_android_tun_status_test
           test -x build-android-app-lib-host/kvass_android_subnet_graph_test
+          test -x build-android-app-lib-host/kvass_android_control_test
       - name: Run KVASS_ANDROID_APP_LIB host tests
         if: ${{ !inputs.build_only }}
         run: |
           ./build-android-app-lib-host/kvass_android_subnet_graph_test
           ./build-android-app-lib-host/kvass_android_tun_status_test
+          ./build-android-app-lib-host/kvass_android_control_test
       - name: Clean temporary binaries
         if: always()
         run: rm -rf build-android-app-lib-host
