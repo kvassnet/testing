@@ -994,3 +994,53 @@ jobs:
       - name: Clean temporary binaries
         if: always()
         run: rm -rf build-android-arm64 dist build-release-* /tmp/kvass-android-diag
+
+  android-app-lib-host:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: kvassnet/kvass-core
+          ref: ${{ inputs.ref }}
+          ssh-key: ${{ secrets.KVASS_CORE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Install build tools & JDK headers
+        run: |
+          test "$(uname -m)" = "x86_64"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ninja-build default-jdk-headless
+          java_home=""
+          for cand in \
+            /usr/lib/jvm/java-21-openjdk-amd64 \
+            /usr/lib/jvm/default-java \
+            /usr/lib/jvm/java-17-openjdk-amd64; do
+            if [ -f "$cand/include/jni.h" ]; then
+              java_home="$cand"
+              break
+            fi
+          done
+          test -n "$java_home"
+          test -f "$java_home/include/jni.h"
+          echo "JAVA_HOME=$java_home" >> "$GITHUB_ENV"
+      - name: Configure & build KVASS_ANDROID_APP_LIB host tests
+        run: |
+          # KVASS_ANDROID_APP_LIB forces KVASS_BUILD_TESTS off, so these
+          # executables are not CTest entries. Build and run the binaries that
+          # already exist on kvass-core main. Do not add kvass_android_control_test;
+          # that target is still only on an open PR.
+          cmake -S . -B build-android-app-lib-host -G Ninja \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DKVASS_ANDROID_APP_LIB=ON
+          cmake --build build-android-app-lib-host -j -- -k 0 \
+            --target kvass_android_tun_status_test kvass_android_subnet_graph_test
+          test -x build-android-app-lib-host/kvass_android_tun_status_test
+          test -x build-android-app-lib-host/kvass_android_subnet_graph_test
+      - name: Run KVASS_ANDROID_APP_LIB host tests
+        if: ${{ !inputs.build_only }}
+        run: |
+          ./build-android-app-lib-host/kvass_android_subnet_graph_test
+          ./build-android-app-lib-host/kvass_android_tun_status_test
+      - name: Clean temporary binaries
+        if: always()
+        run: rm -rf build-android-app-lib-host
