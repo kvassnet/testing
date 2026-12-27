@@ -66,22 +66,46 @@ jobs:
           path: kvass-ui
           ssh-key: ${{ secrets.KVASS_UI_DEPLOY_KEY }}
           persist-credentials: false
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: kvass-ui/package.json
+      - name: Install Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: kvass-ui/pnpm-lock.yaml
+      - name: Lint kvass-ui
+        run: |
+          pnpm -C kvass-ui install --frozen-lockfile
+          pnpm -C kvass-ui lint
       - name: Install clang-format & clang-tidy
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq ninja-build clang clang-tidy python3-pip
+          sudo apt-get install -y -qq ninja-build clang-21 clang-tidy-21 python3-pip
           python3 -m pip install --break-system-packages --quiet clang-format==23.1.8
           clang-format --version
-          clang-tidy --version
+          clang-format --version | grep -F '23.1.8'
+          clang-21 --version
+          clang-21 --version | grep -E '(^|[^0-9])21\.1\.8([^0-9]|$)'
+          tidy_bin="$(command -v clang-tidy-21)"
+          test -n "$tidy_bin"
+          tidy_ver="$("$tidy_bin" --version)"
+          echo "$tidy_ver"
+          echo "$tidy_ver" | grep -E '(^|[^0-9])21\.1\.8([^0-9]|$)'
+          echo "CLANG_TIDY=$tidy_bin" >> "$GITHUB_ENV"
       - name: Verify clang-format (Google style, 100 columns)
         run: |
           find src apps tests -type f \( -name '*.hpp' -o -name '*.h' -o -name '*.cpp' -o -name '*.cc' -o -name '*.c' \) -print0 \
             | xargs -0 clang-format --dry-run --Werror
       - name: Run clang-tidy
         run: |
-          CC=clang CXX=clang++ cmake --preset ci-release -B build-lint -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-          find src apps -type f -name '*.cpp' ! -name '*_test.cpp' ! -name 'fuzz.cpp' -print0 \
-            | xargs -0 -n 4 -P "$(nproc)" clang-tidy --quiet -p build-lint
+          test -f tools/run_clang_tidy.py
+          test -x "$CLANG_TIDY"
+          "$CLANG_TIDY" --version | grep -E '(^|[^0-9])21\.1\.8([^0-9]|$)'
+          CC=clang-21 CXX=clang++-21 cmake --preset ci-release -B build-lint -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          python3 tools/run_clang_tidy.py --build-dir build-lint --tidy "$CLANG_TIDY" --scope host
       - name: Clean lint build directory
         if: always()
         run: rm -rf build-lint
@@ -107,10 +131,39 @@ jobs:
         run: |
           test "$(uname -m)" = "arm64"
           command -v ninja >/dev/null 2>&1 || brew install ninja
+      - name: Install clang-tidy 21.1.8
+        run: |
+          archive="$RUNNER_TEMP/LLVM-21.1.8-macOS-ARM64.tar.xz"
+          dest="$RUNNER_TEMP/llvm-21.1.8"
+          curl -fsSL -o "$archive" "https://github.com/llvm/llvm-project/releases/download/llvmorg-21.1.8/LLVM-21.1.8-macOS-ARM64.tar.xz"
+          echo "b95bdd32a33a81ee4d40363aaeb26728a26783fcef26a4d80f65457433ea4669  $archive" | shasum -a 256 -c
+          rm -rf "$dest"
+          mkdir -p "$dest"
+          tar -xJf "$archive" -C "$dest"
+          tidy=""
+          for cand in "$dest"/bin/clang-tidy "$dest"/*/bin/clang-tidy; do
+            if [ -x "$cand" ]; then
+              tidy="$cand"
+              break
+            fi
+          done
+          test -n "$tidy"
+          test -x "$tidy"
+          tidy_ver="$("$tidy" --version)"
+          echo "$tidy_ver"
+          echo "$tidy_ver" | grep -E '(^|[^0-9])21\.1\.8([^0-9]|$)'
+          echo "CLANG_TIDY=$tidy" >> "$GITHUB_ENV"
       - name: Configure & build (RelWithDebInfo)
         run: |
           cmake --preset ci-release
           cmake --build build -j -- -k 0
+      - name: Run platform clang-tidy
+        run: |
+          test -f tools/run_clang_tidy.py
+          test -x "$CLANG_TIDY"
+          "$CLANG_TIDY" --version | grep -E '(^|[^0-9])21\.1\.8([^0-9]|$)'
+          cmake --preset ci-release -B build-lint -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          python3 tools/run_clang_tidy.py --build-dir build-lint --tidy "$CLANG_TIDY" --scope platform
       - name: Unit & architecture tests (ctest)
         if: ${{ !inputs.build_only }}
         env:
@@ -158,7 +211,7 @@ jobs:
           sudo bash tests/e2e/macos.sh
       - name: Clean temporary binaries
         if: always()
-        run: rm -rf build dist build-release-* /tmp/kvass-core /tmp/gen-mmdb /tmp/wsdump /tmp/kvass-diag
+        run: rm -rf build build-lint dist build-release-* /tmp/kvass-core /tmp/gen-mmdb /tmp/wsdump /tmp/kvass-diag
 
   linux-amd64:
     runs-on: ubuntu-26.04
@@ -653,6 +706,49 @@ jobs:
           if (Test-Path "C:\Program Files\NASM") { $env:PATH = "C:\Program Files\NASM;$env:PATH" }
           cmake --preset ci-release
           cmake --build build -j -- -k 0
+      - name: Install clang-tidy 21.1.8
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP "clang+llvm-21.1.8-x86_64-pc-windows-msvc.tar.xz"
+          $url = "https://github.com/llvm/llvm-project/releases/download/llvmorg-21.1.8/clang+llvm-21.1.8-x86_64-pc-windows-msvc.tar.xz"
+          Invoke-WebRequest -Uri $url -OutFile $archive
+          $hash = (Get-FileHash -Algorithm SHA256 -Path $archive).Hash.ToLowerInvariant()
+          if ($hash -ne "749d22f565fcd5718dbed06512572d0e5353b502c03fe1f7f17ee8b8aca21a47") {
+            throw "LLVM 21.1.8 SHA-256 mismatch: $hash"
+          }
+          $dest = Join-Path $env:RUNNER_TEMP "llvm-21.1.8"
+          if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
+          New-Item -ItemType Directory -Path $dest | Out-Null
+          tar -xf $archive -C $dest
+          if ($LASTEXITCODE -ne 0) { throw "failed to extract LLVM 21.1.8 archive" }
+          $tidy = Get-ChildItem -Path $dest -Recurse -Filter clang-tidy.exe | Select-Object -First 1
+          if (-not $tidy) { throw "clang-tidy.exe not found in LLVM 21.1.8 archive" }
+          $ver = (& $tidy.FullName --version | Out-String)
+          Write-Host $ver
+          if ($ver -notmatch '(^|[^0-9])21\.1\.8([^0-9]|$)') {
+            throw "clang-tidy is not 21.1.8: $ver"
+          }
+          Add-Content -Path $env:GITHUB_ENV -Value "CLANG_TIDY=$($tidy.FullName)"
+      - name: Run platform clang-tidy
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "tools/run_clang_tidy.py")) { throw "missing tools/run_clang_tidy.py" }
+          if (-not $env:CLANG_TIDY -or -not (Test-Path $env:CLANG_TIDY)) { throw "clang-tidy 21.1.8 executable missing" }
+          $ver = (& $env:CLANG_TIDY --version | Out-String)
+          Write-Host $ver
+          if ($ver -notmatch '(^|[^0-9])21\.1\.8([^0-9]|$)') {
+            throw "clang-tidy is not 21.1.8: $ver"
+          }
+          $vsPath = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          Import-Module "$vsPath\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $vsPath -SkipAutomaticLocation -DevCmdArguments "-arch=x64 -host_arch=x64"
+          if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) { choco install ninja -y }
+          if (-not (Get-Command nasm -ErrorAction SilentlyContinue)) { choco install nasm -y }
+          if (Test-Path "C:\Program Files\NASM") { $env:PATH = "C:\Program Files\NASM;$env:PATH" }
+          cmake --preset ci-release -B build-lint -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/run_clang_tidy.py --build-dir build-lint --tidy $env:CLANG_TIDY --scope platform
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Place signed wintun.dll next to Windows test binaries
         if: ${{ !inputs.build_only }}
         shell: pwsh
@@ -740,6 +836,7 @@ jobs:
         shell: pwsh
         run: |
           if (Test-Path build) { Remove-Item -Recurse -Force build -ErrorAction SilentlyContinue }
+          if (Test-Path build-lint) { Remove-Item -Recurse -Force build-lint -ErrorAction SilentlyContinue }
           if (Test-Path build-release-windows-amd64) { Remove-Item -Recurse -Force build-release-windows-amd64 -ErrorAction SilentlyContinue }
 
   android-arm64:
