@@ -15,7 +15,7 @@ permissions:
 jobs:
   android-app:
     runs-on: ubuntu-26.04
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
@@ -30,3 +30,68 @@ jobs:
           test -x ./gradlew
           git rev-parse --verify HEAD
           git log -1 --oneline
+      - name: Install JDK 21 & Android SDK
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq unzip curl default-jdk-headless
+          java_home=""
+          for cand in \
+            /usr/lib/jvm/java-21-openjdk-amd64 \
+            /usr/lib/jvm/java-21-openjdk-arm64 \
+            /usr/lib/jvm/temurin-21-jdk-amd64 \
+            /usr/lib/jvm/java-21-openjdk; do
+            if [ -x "$cand/bin/java" ]; then
+              java_home="$cand"
+              break
+            fi
+          done
+          if [ -z "$java_home" ]; then
+            sudo apt-get install -y -qq openjdk-21-jdk-headless
+            for cand in \
+              /usr/lib/jvm/java-21-openjdk-amd64 \
+              /usr/lib/jvm/java-21-openjdk-arm64 \
+              /usr/lib/jvm/java-21-openjdk; do
+              if [ -x "$cand/bin/java" ]; then
+                java_home="$cand"
+                break
+              fi
+            done
+          fi
+          test -n "$java_home"
+          test -x "$java_home/bin/java"
+          "$java_home/bin/java" -version
+          "$java_home/bin/java" -version 2>&1 | grep -E 'version "21\.'
+          echo "JAVA_HOME=$java_home" >> "$GITHUB_ENV"
+          echo "$java_home/bin" >> "$GITHUB_PATH"
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$sdk" ]; then
+            sdk="$HOME/android-sdk"
+            mkdir -p "$sdk"
+          elif [ ! -w "$sdk" ]; then
+            sudo chown -R "$(id -u):$(id -g)" "$sdk"
+          fi
+          sdkmgr=""
+          for cand in "$sdk"/cmdline-tools/latest/bin/sdkmanager "$sdk"/cmdline-tools/*/bin/sdkmanager "$sdk"/tools/bin/sdkmanager "$(command -v sdkmanager || true)"; do
+            if [ -n "$cand" ] && [ -x "$cand" ]; then
+              sdkmgr="$cand"
+              break
+            fi
+          done
+          if [ -z "$sdkmgr" ]; then
+            tmp_zip="$(mktemp)"
+            curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-17093898_latest.zip" -o "$tmp_zip"
+            mkdir -p "$sdk/cmdline-tools"
+            unzip -q "$tmp_zip" -d "$sdk/cmdline-tools"
+            rm -f "$tmp_zip"
+            mv "$sdk/cmdline-tools/cmdline-tools" "$sdk/cmdline-tools/latest"
+            sdkmgr="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          test -x "$sdkmgr"
+          yes | "$sdkmgr" --sdk_root="$sdk" --licenses >/dev/null 2>&1 || true
+          "$sdkmgr" --sdk_root="$sdk" --install "platforms;android-37.2" "build-tools;37.0.0" "platform-tools"
+          test -d "$sdk/platforms/android-37.2"
+          test -d "$sdk/build-tools/37.0.0"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+      - name: Unit tests
+        run: ./gradlew :app:testDebugUnitTest --stacktrace
