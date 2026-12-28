@@ -1032,8 +1032,9 @@ jobs:
           cmake -S . -B build-android-app-lib-host -G Ninja \
             -DCMAKE_BUILD_TYPE=RelWithDebInfo \
             -DKVASS_ANDROID_APP_LIB=ON
-          cmake --build build-android-app-lib-host -j -- -k 0 \
-            --target kvass_android_tun_status_test kvass_android_subnet_graph_test kvass_android_control_test kvass_android_root_grant_test kvass_android_capture_test kvass_android_cellular_rules_test kvass_android_network_test kvass_android_mitm_ca_test kvass_android_subnet_rules_test kvass_android_subnet_parse_test kvass_android_gateway_validate_test
+          cmake --build build-android-app-lib-host \
+            --target kvass_android_tun_status_test kvass_android_subnet_graph_test kvass_android_control_test kvass_android_root_grant_test kvass_android_capture_test kvass_android_cellular_rules_test kvass_android_network_test kvass_android_mitm_ca_test kvass_android_subnet_rules_test kvass_android_subnet_parse_test kvass_android_gateway_validate_test \
+            -j -- -k 0
           test -x build-android-app-lib-host/kvass_android_tun_status_test
           test -x build-android-app-lib-host/kvass_android_subnet_graph_test
           test -x build-android-app-lib-host/kvass_android_control_test
