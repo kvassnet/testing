@@ -15,7 +15,7 @@ permissions:
 jobs:
   android-app:
     runs-on: ubuntu-26.04
-    timeout-minutes: 45
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
         with:
@@ -28,12 +28,27 @@ jobs:
           test -f settings.gradle.kts
           test -f app/build.gradle.kts
           test -x ./gradlew
+          test -x scripts/prepare-kvass-android-lib.sh
           git rev-parse --verify HEAD
           git log -1 --oneline
+      - uses: actions/checkout@v7
+        with:
+          repository: kvassnet/kvass-core
+          ref: main
+          path: kvass-core
+          ssh-key: ${{ secrets.KVASS_CORE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Confirm kvass-core checkout
+        run: |
+          test -f kvass-core/CMakeLists.txt
+          test -f kvass-core/cmake/toolchains/android-arm64.cmake
+          git -C kvass-core rev-parse --verify HEAD
+          git -C kvass-core log -1 --oneline
+          echo "KVASS_CORE_DIR=$GITHUB_WORKSPACE/kvass-core" >> "$GITHUB_ENV"
       - name: Install JDK 21 & Android SDK
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq unzip curl default-jdk-headless
+          sudo apt-get install -y -qq unzip curl default-jdk-headless cmake ninja-build
           java_home=""
           for cand in \
             /usr/lib/jvm/java-21-openjdk-amd64 \
@@ -88,19 +103,31 @@ jobs:
           fi
           test -x "$sdkmgr"
           yes | "$sdkmgr" --sdk_root="$sdk" --licenses >/dev/null 2>&1 || true
-          "$sdkmgr" --sdk_root="$sdk" --install "platforms;android-37.2" "build-tools;37.0.0" "platform-tools"
+          "$sdkmgr" --sdk_root="$sdk" --install "platforms;android-37.2" "build-tools;37.0.0" "platform-tools" "ndk;30.0.16248370"
           test -d "$sdk/platforms/android-37.2"
           test -d "$sdk/build-tools/37.0.0"
+          test -f "$sdk/ndk/30.0.16248370/build/cmake/android.toolchain.cmake"
           echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$sdk/ndk/30.0.16248370" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$sdk/ndk/30.0.16248370" >> "$GITHUB_ENV"
+      - name: Prepare libkvass_android.so and kvass-core
+        run: |
+          test -n "$KVASS_CORE_DIR"
+          test -f "$KVASS_CORE_DIR/CMakeLists.txt"
+          bash scripts/prepare-kvass-android-lib.sh
+          test -f app/src/debug/jniLibs/arm64-v8a/libkvass_android.so
+          test -f app/src/debug/jniLibs/arm64-v8a/kvass-core
       - name: Unit tests
         run: ./gradlew :app:testDebugUnitTest --stacktrace
       - name: Assemble debug APK
         run: |
-          # Current App main assembleDebug does not require libkvass_android.so.
-          # The repo gitignores *.so and keeps only jniLibs .gitkeep. Loading the
-          # library is a runtime check. Add a library-load / packaged-so step only
-          # after the kvass-core App-lib artifact is available; do not treat a
-          # missing so as an assemble failure today.
+          # prepare-kvass-android-lib.sh cross-compiles libkvass_android.so and
+          # the Android kvass-core executable from KVASS_CORE_DIR (kvass-core
+          # main). assembleDebug must package both into lib/arm64-v8a/.
           ./gradlew :app:assembleDebug --stacktrace
-          test -f app/build/outputs/apk/debug/app-debug.apk
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          test -f "$apk"
+          listing="$(unzip -Z1 "$apk")"
+          printf '%s\n' "$listing" | grep -Fx 'lib/arm64-v8a/libkvass_android.so'
+          printf '%s\n' "$listing" | grep -Fx 'lib/arm64-v8a/kvass-core'
