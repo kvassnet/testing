@@ -1032,16 +1032,32 @@ jobs:
             -DCMAKE_BUILD_TYPE=RelWithDebInfo \
             -DKVASS_ANDROID_APP_LIB=ON
           cmake --build build-android-app-lib-host -j -- -k 0 \
-            --target kvass_android_tun_status_test kvass_android_subnet_graph_test kvass_android_control_test
+            --target kvass_android_tun_status_test kvass_android_subnet_graph_test kvass_android_control_test kvass_android_root_grant_test kvass_android_capture_test kvass_android_cellular_rules_test kvass_android_network_test kvass_android_mitm_ca_test kvass_android_subnet_rules_test kvass_android_subnet_parse_test kvass_android_gateway_validate_test
           test -x build-android-app-lib-host/kvass_android_tun_status_test
           test -x build-android-app-lib-host/kvass_android_subnet_graph_test
           test -x build-android-app-lib-host/kvass_android_control_test
+          test -x build-android-app-lib-host/kvass_android_root_grant_test
+          test -x build-android-app-lib-host/kvass_android_capture_test
+          test -x build-android-app-lib-host/kvass_android_cellular_rules_test
+          test -x build-android-app-lib-host/kvass_android_network_test
+          test -x build-android-app-lib-host/kvass_android_mitm_ca_test
+          test -x build-android-app-lib-host/kvass_android_subnet_rules_test
+          test -x build-android-app-lib-host/kvass_android_subnet_parse_test
+          test -x build-android-app-lib-host/kvass_android_gateway_validate_test
       - name: Run KVASS_ANDROID_APP_LIB host tests
         if: ${{ !inputs.build_only }}
         run: |
           ./build-android-app-lib-host/kvass_android_subnet_graph_test
           ./build-android-app-lib-host/kvass_android_tun_status_test
           ./build-android-app-lib-host/kvass_android_control_test
+          ./build-android-app-lib-host/kvass_android_root_grant_test
+          ./build-android-app-lib-host/kvass_android_capture_test
+          ./build-android-app-lib-host/kvass_android_cellular_rules_test
+          ./build-android-app-lib-host/kvass_android_network_test
+          ./build-android-app-lib-host/kvass_android_mitm_ca_test
+          ./build-android-app-lib-host/kvass_android_subnet_rules_test
+          ./build-android-app-lib-host/kvass_android_subnet_parse_test
+          ./build-android-app-lib-host/kvass_android_gateway_validate_test
       - name: Clean temporary binaries
         if: always()
         run: rm -rf build-android-app-lib-host
