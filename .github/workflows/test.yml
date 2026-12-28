@@ -83,7 +83,7 @@ jobs:
       - name: Install clang-format & clang-tidy
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq ninja-build clang-21 clang-tidy-21 python3-pip
+          sudo apt-get install -y -qq ninja-build clang-21 clang-tidy-21 python3-pip default-jdk-headless
           python3 -m pip install --break-system-packages --quiet clang-format==23.1.8
           clang-format --version
           clang-format --version | grep -F '23.1.8'
@@ -104,7 +104,8 @@ jobs:
           test -f tools/run_clang_tidy.py
           test -x "$CLANG_TIDY"
           "$CLANG_TIDY" --version | grep -E '(^|[^0-9])21\.1\.8([^0-9]|$)'
-          CC=clang-21 CXX=clang++-21 cmake --preset ci-release -B build-lint -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          CC=clang-21 CXX=clang++-21 cmake --preset ci-release -B build-lint -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+            -DKVASS_REQUIRE_ANDROID_JNI_LINT=ON
           python3 tools/run_clang_tidy.py --build-dir build-lint --tidy "$CLANG_TIDY" --scope host
       - name: Clean lint build directory
         if: always()
