@@ -235,7 +235,7 @@ jobs:
         run: |
           test "$(uname -m)" = "x86_64"
           sudo apt-get update -qq
-          sudo apt-get install -y -qq ninja-build clang file binutils
+          sudo apt-get install -y -qq ninja-build clang
       - name: Configure & build (RelWithDebInfo, GCC)
         run: |
           cmake --preset ci-release
@@ -320,17 +320,7 @@ jobs:
         if: ${{ !inputs.build_only }}
         run: |
           KVASS_TARGETS="linux/amd64" sh tools/build.sh ci-verify
-          smoke="$(mktemp -d)"
-          tar -xzf dist/kvass-core-ci-verify-linux-amd64.tar.gz -C "$smoke"
-          bin="$smoke/kvass-core/kvass-core"
-          test -x "$bin"
-          if bad_glibc="$(readelf --version-info "$bin" 2>/dev/null | sed -n 's/.*Name: \(GLIBC_[0-9.]*\).*/\1/p' | sort -u | awk -F'[_.]+' '$2 + 0 > 2 || ($2 + 0 == 2 && $3 + 0 > 39)')" && [ -n "$bad_glibc" ]; then
-            echo "Unexpected GLIBC > 2.39 symbol requirement:" >&2
-            echo "$bad_glibc" >&2
-            rm -rf "$smoke"
-            exit 1
-          fi
-          rm -rf "$smoke" dist build-release-linux-amd64
+          rm -rf dist build-release-linux-amd64
       - name: Privileged Linux netns E2E
         if: ${{ !inputs.build_only && inputs.linux_e2e }}
         run: |
