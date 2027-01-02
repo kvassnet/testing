@@ -1033,11 +1033,13 @@ jobs:
             -DCMAKE_BUILD_TYPE=RelWithDebInfo \
             -DKVASS_ANDROID_APP_LIB=ON
           cmake --build build-android-app-lib-host \
-            --target kvass_android_tun_status_test kvass_android_subnet_graph_test kvass_android_control_test kvass_android_root_grant_test kvass_android_capture_test kvass_android_cellular_rules_test kvass_android_network_test kvass_android_mitm_ca_test kvass_android_subnet_rules_test kvass_android_subnet_parse_test kvass_android_gateway_validate_test \
+            --target kvass_android_tun_status_test kvass_android_subnet_graph_test kvass_android_control_test kvass_android_fake_ip_ttl_test kvass_android_subnet_test_url_test kvass_android_root_grant_test kvass_android_capture_test kvass_android_cellular_rules_test kvass_android_network_test kvass_android_mitm_ca_test kvass_android_subnet_rules_test kvass_android_subnet_parse_test kvass_android_gateway_validate_test \
             -j -- -k 0
           test -x build-android-app-lib-host/kvass_android_tun_status_test
           test -x build-android-app-lib-host/kvass_android_subnet_graph_test
           test -x build-android-app-lib-host/kvass_android_control_test
+          test -x build-android-app-lib-host/kvass_android_fake_ip_ttl_test
+          test -x build-android-app-lib-host/kvass_android_subnet_test_url_test
           test -x build-android-app-lib-host/kvass_android_root_grant_test
           test -x build-android-app-lib-host/kvass_android_capture_test
           test -x build-android-app-lib-host/kvass_android_cellular_rules_test
@@ -1052,6 +1054,8 @@ jobs:
           ./build-android-app-lib-host/kvass_android_subnet_graph_test
           ./build-android-app-lib-host/kvass_android_tun_status_test
           ./build-android-app-lib-host/kvass_android_control_test
+          ./build-android-app-lib-host/kvass_android_fake_ip_ttl_test
+          ./build-android-app-lib-host/kvass_android_subnet_test_url_test
           ./build-android-app-lib-host/kvass_android_root_grant_test
           ./build-android-app-lib-host/kvass_android_capture_test
           ./build-android-app-lib-host/kvass_android_cellular_rules_test
